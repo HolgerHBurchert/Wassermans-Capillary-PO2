@@ -6,13 +6,17 @@
 
 # Main idea:
 # This is the code (SHbO2CO2_Dash_2016_Adair.R) from Burchert (2025), producing 
-# the standard oxygen dissocation curve with the hemoglobin ligation states at the 
-# inflection point. Only some labels where changed for clarity. 
+# the standard oxygen dissociation curve with the hemoglobin ligation states at the 
+# inflection point. Only some labels were changed for clarity. 
 
 # References:
 # Holger Burchert (DPhil). (2025). Oxygen dissociation curve inflection point 
 # during incremental exercise: a trigger for the Bohr effect (Data & Analysis Code) 
 # (Version v1.3) [Computer software]. Zenodo. https://doi.org/10.5281/zenodo.15614693
+
+# Holger Burchert (DPhil). (2026). Single-O₂ ligation of hemoglobin links aerobic 
+# and anaerobic metabolism (Version v1.2) [Computer software].
+# Zenodo. https://doi.org/10.5281/zenodo.20649155
 
 
 library(ggplot2)
@@ -53,11 +57,13 @@ rownames(OEC_df) <- NULL
 
 # DETERMINE OEC INFLECTION POINT
 # ------------------------------------------------------------------------------
-
 # Inflection point = PO2 at which the slope of the saturation curve is maximal
 dS          <- gradient(OEC_df$Mean, PO2_sweep)
 i_inflect   <- which.max(dS)
 ObsPO2      <- OEC_df$PO2[i_inflect]
+
+# Inverse ODC slope: mmHg per percentage point of HbO2 saturation
+OEC_df$dPO2_dSat <- ifelse(dS > 0, 1 / dS, NA_real_)
 
 # Reshape ligation-state data from wide to long format
 OEC_long <- pivot_longer(
@@ -70,7 +76,6 @@ OEC_long <- pivot_longer(
 
 # O2 LIGATION HISTOGRAM AT THE INFLECTION POINT
 # ------------------------------------------------------------------------------
-
 panel_max   <- 100
 bin_width   <- 7.5
 block_left  <- panel_max - length(states) * bin_width
@@ -102,24 +107,20 @@ annot <- data.frame(
 
 # CREATE PLOT
 # ------------------------------------------------------------------------------
-
 standard_OEC <-
   ggplot() +
-  
   # O2 ligation-state curves
   geom_line(
     data = OEC_long,
     aes(x = PO2, y = Percent, color = State),
     linewidth = 0.75
   ) +
-  
   # HbO2 saturation curve
   geom_line(
     data = OEC_df,
     aes(x = PO2, y = Mean, color = "SHbO2"),
     linewidth = 0.75
   ) +
-  
   # Vertical line at OEC inflection point
   geom_vline(
     xintercept = ObsPO2,
@@ -134,7 +135,6 @@ standard_OEC <-
     size  = 2.5,
     inherit.aes = FALSE
   ) +
-  
   # Ligation-state histogram at the inflection point
   geom_col(
     data = ligation_bins,
@@ -142,7 +142,6 @@ standard_OEC <-
     width       = bin_width,
     inherit.aes = FALSE
   ) +
-  
   # Histogram percentages
   geom_text(
     data = ligation_bins,
@@ -154,7 +153,6 @@ standard_OEC <-
     size  = 2.5,
     vjust = 0
   ) +
-  
   # Inflection-point annotation
   geom_text(
     data = annot,
@@ -163,7 +161,6 @@ standard_OEC <-
     vjust = 0.5,
     size  = 3
   ) +
-  
   # Curve colors and legend labels
   scale_color_manual(
     name = NULL,
@@ -192,7 +189,6 @@ standard_OEC <-
       "Hb4O2_4"
     )
   ) +
-  
   guides(
     color = guide_legend(
       nrow = 2,
@@ -202,7 +198,6 @@ standard_OEC <-
       keyheight = grid::unit(0.9, "lines")
     )
   ) +
-  
   # Histogram colors
   scale_fill_manual(
     values = c(
@@ -214,19 +209,16 @@ standard_OEC <-
     ),
     guide = "none"
   ) +
-  
   # Axes
   scale_x_continuous(
     breaks = seq(0, 100, 20),
     limits = c(0, 100),
     name   = expression(PO[2]~"(mmHg)")
   ) +
-  
   scale_y_continuous(
     breaks = seq(0, 100, 20),
     name   = expression(HbO[2]~"Saturation & Hb Molecules (%)")
   )+
-  
   # Theme
   theme_minimal() +
   theme(
@@ -245,134 +237,145 @@ standard_OEC <-
 print(standard_OEC)
 
 
-# PANEL B: HbO2 SATURATION CURVE WITH SWAPPED AXES
+# PANEL B: dPO2/d%Sat as function of HbO2 Saturation (%)
 # ------------------------------------------------------------------------------
-# Annotation for swapped axes
-annot_swapped <- data.frame(
-  xpos  = Sat_exact + 8,
-  ypos  = ObsPO2 - 4,
-  label = sprintf("(%.1f, %.1f)", Sat_exact, ObsPO2)
-)
-# Dummy data used only to create an invisible second legend row
-legend_spacer <- data.frame(
-  Mean = c(0, 0),
-  PO2  = c(0, 0)
+# Retain saturation values from just above 0% to 80%.
+# The derivative can become very large or undefined at 0%.
+derivative_data <- subset(
+  OEC_df,
+  Mean > 0 & Mean <= 80 & is.finite(dPO2_dSat)
 )
 
-swapped_OEC <-
+# Derivative at the ODC inflection point
+inflection_B <- data.frame(
+  Mean = Sat_exact,
+  dPO2_dSat = 1 / dS[i_inflect]
+)
+
+# Invisible second legend entry to match Panel A's legend height
+legend_spacer <- data.frame(
+  Mean = c(20, 30),
+  dPO2_dSat = c(1, 1)
+)
+
+derivative_OEC <-
   ggplot() +
   
-  # HbO2 saturation curve only
+  # Inverse derivative
   geom_line(
-    data = OEC_df,
-    aes(x = Mean, y = PO2, color = "SHbO2"),
+    data = derivative_data,
+    aes(x = Mean, y = dPO2_dSat, color = "Derivative"),
     linewidth = 0.75
   ) +
   
-  # Invisible dummy legend entry
-  # This forces Panel B's legend to occupy two rows,
-  # matching the legend height of Panel A
+  # Invisible second legend row
   geom_line(
     data = legend_spacer,
-    aes(x = Mean, y = PO2, color = "Spacer"),
+    aes(x = Mean, y = dPO2_dSat, color = "Spacer"),
     linewidth = 0.75,
     alpha = 0,
     show.legend = TRUE
   ) +
   
-  # Inflection point
-  geom_hline(
-    yintercept = ObsPO2,
-    linetype   = "dashed",
-    color      = "black",
-    linewidth  = 0.4
-  ) +
-  # Inflection point
-  geom_point(
-    aes(x = Sat_exact, y = ObsPO2),
+  # Saturation at ODC inflection
+  geom_vline(
+    xintercept = Sat_exact,
+    linetype = "dashed",
     color = "black",
-    size  = 2.5,
-    inherit.aes = FALSE
+    linewidth = 0.4
   ) +
   
-  # Inflection-point annotation
-  geom_text(
-    data = annot_swapped,
-    aes(x = xpos, y = ypos, label = label),
+  # Minimum of inverse derivative
+  geom_point(
+    data = inflection_B,
+    aes(x = Mean, y = dPO2_dSat),
+    inherit.aes = FALSE,
+    color = "black",
+    size = 2.5
+  ) +
+  # Annotation of minimum PO2 cost
+  
+  annotate(
+    "text",
+    x = Sat_exact + 2,
+    y = inflection_B$dPO2_dSat - 0.16,
+    label = "Minimum~PO[2]~'cost'",
+    parse = TRUE,
     hjust = 0,
-    vjust = 0.5,
-    size  = 3
+    vjust = 0,
+    size = 2.8
   ) +
   
-  # HbO2 saturation curve color and invisible spacer
+  # Annotation coordinates
+  annotate(
+    "text",
+    x = Sat_exact + 2,
+    y = inflection_B$dPO2_dSat - 0.08,
+    label = sprintf("(%.1f, %.2f)", Sat_exact, inflection_B$dPO2_dSat),
+    hjust = 0,
+    vjust = 0,
+    size = 2.8
+  ) +
   scale_color_manual(
     name = NULL,
     values = c(
-      SHbO2  = "#444444",
+      Derivative = "#444444",
       Spacer = "#444444"
     ),
-    labels = c(
-      SHbO2  = expression(HbO[2]~Saturation),
-      Spacer = ""
-    ),
-    breaks = c("SHbO2", "Spacer")
+    breaks = c("Derivative", "Spacer"),
+    labels = expression(
+      PO[2] ~ "cost of" ~ O[2] ~ "unloading",
+      ""
+    )
   ) +
   
-  # Force two legend rows:
-  # row 1 = HbO2 Saturation
-  # row 2 = invisible spacer
   guides(
     color = guide_legend(
-      nrow  = 2,
+      nrow = 2,
       byrow = TRUE,
       override.aes = list(linewidth = 1.6),
-      keywidth  = grid::unit(0.6, "lines"),
+      keywidth = grid::unit(0.6, "lines"),
       keyheight = grid::unit(0.9, "lines")
     )
   ) +
-  
   # HbO2 saturation on x-axis
   scale_x_continuous(
-    breaks = seq(0, 100, 20),
-    limits = c(0, 100),
-    name   = expression(HbO[2]~"Saturation (%)")
+    breaks = seq(0, 80, 20),
+    limits = c(0, 80),
+    name = expression(HbO[2] ~ "Saturation (%)")
   ) +
-  
-  # PO2 on y-axis
   scale_y_continuous(
-    breaks = seq(0, 100, 20),
-    limits = c(0, 100),
-    name   = expression(PO[2]~"(mmHg)")
+    breaks = seq(0, 1, 0.2),
+    minor_breaks = seq(0, 1, 0.1),
+    name = expression(
+      frac(italic(d) * PO[2], italic(d) * "%Sat") ~
+        "(mmHg per percentage point)"
+    )
   ) +
-  
+  coord_cartesian(ylim = c(0, 1)) +
   theme_minimal() +
-  
   theme(
-    legend.position      = "top",
+    legend.position = "top",
     legend.justification = "center",
-    legend.title         = element_blank(),
-    
-    legend.spacing.x     = grid::unit(0.02, "cm"),
-    legend.key.width     = grid::unit(0.6, "lines"),
-    
+    legend.title = element_blank(),
+    legend.spacing.x = grid::unit(0.02, "cm"),
+    legend.key.width = grid::unit(0.6, "lines"),
     panel.grid.major = element_line(
-      color = "gray80",
-      linewidth = 0.2
+      color = "gray80", linewidth = 0.2
     ),
-    
     panel.grid.minor = element_line(
-      color = "gray90",
-      linewidth = 0.2
+      color = "gray90", linewidth = 0.2
     )
   )
+
+print(derivative_OEC)
 
 
 # COMBINE PANEL A AND PANEL B
 # ------------------------------------------------------------------------------
-
 two_panel_OEC <- cowplot::plot_grid(
   standard_OEC,
-  swapped_OEC,
+  derivative_OEC,
   ncol = 2,
   align = "h",
   axis = "tb",
@@ -389,7 +392,7 @@ print(two_panel_OEC)
 # ------------------------------------------------------------------------------
 # PDF
 ggsave(
-  filename = "OEC_ligation_and_swapped_axis.pdf",
+  filename = "Figure_1.pdf",
   plot     = two_panel_OEC,
   device   = cairo_pdf,
   width    = 17.8,
@@ -398,13 +401,13 @@ ggsave(
 )
 
 # High-resolution TIFF
-ggsave(
-  filename    = "OEC_ligation_and_swapped_axis.tiff",
-  plot        = two_panel_OEC,
-  device      = "tiff",
-  width       = 17.8,
-  height      = 8.9,
-  units       = "cm",
-  dpi         = 600,
-  compression = "lzw"
-)
+# ggsave(
+#   filename    = "OEC_ligation_and_swapped_axis.tiff",
+#   plot        = two_panel_OEC,
+#   device      = "tiff",
+#   width       = 17.8,
+#   height      = 8.9,
+#   units       = "cm",
+#   dpi         = 600,
+#   compression = "lzw"
+# )
