@@ -1,4 +1,4 @@
-# Hemoglobin Cooperativity Underpins Wasserman's Anaerobic Threshold: A Call to Revisit the Critical Capillary PO2
+# Hemoglobin Cooperativity May Resolve the Anaerobic Threshold Controversy: A Call to Revisit the Critical Capillary PO2
 
 ## **1. Overview**
 This repository contains the R code to reproduce Karlman Wasserman's 1994 model where capillary partial pressure of oxygen declines 
